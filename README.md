@@ -20,6 +20,7 @@ each with its own done criteria. This allows me to do cool things like play with
 - **Flight 2: The geometric surrogate (in process.)**
 -   A graph neural network built from scratch on the car meshes, predicting Cd from geometry alone on the same split, compared against a pretrained 3D backbone adapted to the task.
 -   Stair 1 (the data) is complete: the mesh archives holding the split designs are downloaded, an inventory script verifies all 4,165 split designs are present in them, and the first car has been sampled into a 5,000-point cloud.
+-   Stair 2 (the point clouds) is in process: the STL meshes are being converted into point clouds at four resolutions (2,500 / 5,000 / 10,000 / 20,000 points per car), each with a k=16 nearest-neighbor graph, into per-resolution folders. The 5,000-point level is building now; the full ladder is roughly three days of conversion on my laptop.
 
 - **Flight 3: Serve it (planned).** One of the surrogates behind a small API, containerized, so the repo can be cloned and run with one command.
 
