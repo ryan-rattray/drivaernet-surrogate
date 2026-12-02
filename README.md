@@ -146,6 +146,7 @@ The split is saved as design IDs in `data/split.csv`. The same split is inherite
 ```
 drivaernet-surrogate/
 ├── README.md
+├── .gitignore
 ├── requirements.txt       (the pinned environment; see Setup)
 ├── data/
 │   ├── designs.csv          (not distributed; see The Data)
@@ -183,6 +184,7 @@ drivaernet-surrogate/
 │   ├── run_tabpfn.py              (TabPFN — runs on Kaggle, not in the local venv)
 │   ├── compare_results.py         (builds results/comparison.md from the results files)
 │   ├── check_mesh_download.py     (inventories the mesh archives against the split)
+│   ├── build_dataset.py           (builds the point-cloud ladder from the STL meshes; resumable)
 │   ├── sample_one.py              (samples one split car's STL into a 5,000-point cloud, plus a picture)
 │   ├── sample_rehearsal.py        (throwaway rehearsal of the sampling mechanism on a non-split car)
 │   └── render_ladder.py           (renders one car at several point counts, side by side)
