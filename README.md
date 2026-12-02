@@ -20,7 +20,7 @@ each with its own done criteria. This allows me to do cool things like play with
 - **Flight 2: The geometric surrogate (in process.)**
 -   A graph neural network built from scratch on the car meshes, predicting Cd from geometry alone on the same split, compared against a pretrained 3D backbone adapted to the task.
 -   Stair 1 (the data) is complete: the mesh archives holding the split designs are downloaded, an inventory script verifies all 4,165 split designs are present in them, and the first car has been sampled into a 5,000-point cloud.
--   Stair 2 (the point clouds) is in process: the STL meshes are being converted into point clouds at four resolutions (2,500 / 5,000 / 10,000 / 20,000 points per car), each with a k=16 nearest-neighbor graph, into per-resolution folders. The 5,000-point level is building now; the full ladder is roughly three days of conversion on my laptop.
+-   Stair 2 (the point clouds) is in process: the STL meshes are being converted into point clouds at four resolutions (2,500 / 5,000 / 10,000 / 20,000 points per car), each with a k=16 nearest-neighbor graph, into per-resolution folders. The 5,000-point level is building now; the full ladder is roughly three days of conversion on my laptop. The mirror-resolution question raised at this stair was checked separately (see the Shapash Mirror Analysis section): mirror position accounts for about 3% of Cd importance in both tabular models, so the ladder keeps native sampling and no mirror-weighted variant is planned.
 
 - **Flight 3: Serve it (planned).** One of the surrogates behind a small API, containerized, so the repo can be cloned and run with one command.
 
@@ -44,6 +44,19 @@ TabPFN has test results already, as there is no training.
 - TabPFN beat both of the default-value trained traditional models on validation results.
 - Both of the trained traditional models overfit significantly.
 - The hand-built PyTorch MLP with typical default settings was not at all competitive on this data.
+
+## Shapash Mirror Analysis
+
+A side analysis asked whether mirror position matters enough to justify
+mirror-weighted point-cloud sampling in Flight 2. Shapley-value
+contributions (SHAP, presented with Shapash) were computed for LightGBM
+and for the licensed TabPFN, both over all 559 test cars. The three
+mirror parameters rank 16, 17, and 19 of 23, with a combined importance
+share of 3.01% in each model. Verdict: mirror positioning is a
+negligible contributor to Cd in this dataset, so Flight 2 keeps native
+sampling. Full method, scripts, and figures: [shapash/](shapash/).
+
+![LightGBM vs licensed TabPFN importance, mirrors highlighted](shapash/results/mirror_importance_highlight_tabpfn35.png)
 
 ## The Motivation
 As a CAE engineer, I have developed a fascination for incorporating machine learning surrogate models for FEA simulations.  This project is largely to develop the skills required to do so.  I have also recently begun to use tabular foundation models in my predictive work, so it seemed like a natural progression to merge them into surrogate modeling.
@@ -153,6 +166,14 @@ drivaernet-surrogate/
 │   ├── render_points_10k.png
 │   ├── render_points_20k.png
 │   └── tabpfn_results.txt
+├── shapash/                 (mirror-importance analysis; see shapash/README.md)
+│   ├── README.md            (the question, the method, the verdict)
+│   ├── common_local.py      (shared loading for the local table + authors' split)
+│   ├── run_lightgbm_shapash.py, run_tabpfn_shapash.py
+│   ├── tabpfn_shap_kaggle.py, tabpfn35_shap_kaggle.py  (Kaggle explanation runs)
+│   ├── compare_importance.py, compare_tabpfn35.py, mirror_and_autopsy.py
+│   ├── make_visuals_tabpfn35.py, run_monitor_app.py, screenshot_monitor.py
+│   └── results/             (importance tables, contributions, figures, Monitor captures)
 ├── src/
 │   ├── common.py                  (shared loading: the 23 features, the split, the leak guard)
 │   ├── check_data.py              (verifies the joined table; writes results/data_check.txt)

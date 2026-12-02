@@ -1,0 +1,26 @@
+                            lightgbm    tabpfn  lightgbm_rank  tabpfn_rank
+E_Fenders_Arch_Offset       0.007939  0.008015              1            1
+B_Diffusor_Angle            0.007500  0.007582              2            2
+G_Trunklid_Length           0.006199  0.005810              3            3
+E_A_B_C_Pillar_Thickness    0.005280  0.005800              4            4
+D_Rear_Window_Length        0.003071  0.003323              5            5
+B_Ramp_Angle                0.001549  0.001761              6            7
+A_Car_Width                 0.001386  0.001945              7            6
+H_Front_Bumper_Length       0.001120  0.000797              8           13
+A_Car_Length                0.001059  0.001513              9            8
+D_Winscreen_Length          0.000751  0.001018             10           11
+G_Trunklid_Curvature        0.000727  0.001115             11           10
+D_Rear_Window_Inclination   0.000682  0.001231             12            9
+B_Trunklid_Angle            0.000680  0.000945             13           12
+D_Winscreen_Inclination     0.000558  0.000645             14           16
+F_Door_Handles_X_Position   0.000542  0.000129             15           23
+C_Side_Mirrors_Rotation     0.000491  0.000759             16           14
+C_Side_Mirrors_Translate_X  0.000419  0.000193             17           17
+F_Door_Handles_Thickness    0.000405  0.000170             18           20
+H_Front_Bumper_Curvature    0.000399  0.000674             19           15
+F_Door_Handles_Z_Position   0.000371  0.000178             20           19
+C_Side_Mirrors_Translate_Z  0.000362  0.000148             21           22
+A_Car_Roof_Height           0.000349  0.000190             22           18
+A_Car_Green_House_Angle     0.000340  0.000163             23           21
+
+Spearman rho: 0.924

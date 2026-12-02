@@ -1,0 +1,2 @@
+y_pred,feature_1,value_1,contribution_1,feature_2,value_2,contribution_2,feature_3,value_3,contribution_3,feature_4,value_4,contribution_4,feature_5,value_5,contribution_5
+0.2578341575911558,A_Car_Width,-58.2445,0.0046154697536493995,E_A_B_C_Pillar_Thickness,-10.1891,0.00409115972973261,F_Door_Handles_X_Position,48.9616,-0.0025176528310265744,A_Car_Length,104.721,-0.0023392401767042066,G_Trunklid_Length,-14.4586,0.0021490613640698895

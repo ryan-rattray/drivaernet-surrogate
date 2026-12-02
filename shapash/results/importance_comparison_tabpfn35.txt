@@ -1,0 +1,28 @@
+                            lightgbm  tabpfn35  tabpfn_v2  lightgbm_rank  tabpfn35_rank  tabpfn_v2_rank
+B_Diffusor_Angle            0.007500  0.007792   0.007582              2              1               2
+E_Fenders_Arch_Offset       0.007939  0.007617   0.008015              1              2               1
+G_Trunklid_Length           0.006199  0.006085   0.005810              3              3               3
+E_A_B_C_Pillar_Thickness    0.005280  0.005323   0.005800              4              4               4
+D_Rear_Window_Length        0.003071  0.003620   0.003323              5              5               5
+A_Car_Width                 0.001386  0.002248   0.001945              7              6               6
+B_Ramp_Angle                0.001549  0.001808   0.001761              6              7               7
+D_Rear_Window_Inclination   0.000682  0.001016   0.001231             12              8               9
+G_Trunklid_Curvature        0.000727  0.001006   0.001115             11              9              10
+A_Car_Length                0.001059  0.000972   0.001513              9             10               8
+D_Winscreen_Length          0.000751  0.000924   0.001018             10             11              11
+H_Front_Bumper_Length       0.001120  0.000856   0.000797              8             12              13
+B_Trunklid_Angle            0.000680  0.000681   0.000945             13             13              12
+H_Front_Bumper_Curvature    0.000399  0.000544   0.000674             19             14              15
+A_Car_Green_House_Angle     0.000340  0.000534   0.000163             23             15              21
+C_Side_Mirrors_Rotation     0.000491  0.000524   0.000759             16             16              14
+C_Side_Mirrors_Translate_X  0.000419  0.000471   0.000193             17             17              17
+D_Winscreen_Inclination     0.000558  0.000433   0.000645             14             18              16
+C_Side_Mirrors_Translate_Z  0.000362  0.000322   0.000148             21             19              22
+A_Car_Roof_Height           0.000349  0.000270   0.000190             22             20              18
+F_Door_Handles_Thickness    0.000405  0.000266   0.000170             18             21              20
+F_Door_Handles_X_Position   0.000542  0.000232   0.000129             15             22              23
+F_Door_Handles_Z_Position   0.000371  0.000223   0.000178             20             23              19
+
+Spearman licensed-vs-LightGBM: 0.890
+Spearman licensed-vs-v2: 0.958
+Spearman LightGBM-vs-v2 (Nov): 0.924

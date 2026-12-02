@@ -1,0 +1,2 @@
+y_pred,feature_1,value_1,contribution_1,feature_2,value_2,contribution_2,feature_3,value_3,contribution_3,feature_4,value_4,contribution_4,feature_5,value_5,contribution_5
+0.25577886201319,E_A_B_C_Pillar_Thickness,-10.1891,0.0041322026990769,A_Car_Width,-58.2445,0.0033008060005803,B_Diffusor_Angle,5.01659,0.0025697274691555,D_Winscreen_Length,-45.3066,-0.0023715077944635,D_Rear_Window_Length,16.9091,-0.0022277158160021
