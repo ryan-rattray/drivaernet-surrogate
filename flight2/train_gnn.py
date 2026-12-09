@@ -6,12 +6,31 @@
 # stack over the baked kNN graph), so this run's number stays
 # comparable to the sheet version.
 #
-# Dataset contract (written by the ladder builder, src/build_dataset.py):
+# Dataset contract. TWO layouts exist; the trainer detects which
+# one a level folder uses at startup (see run_training) and, for the
+# by_index layout, verifies the file mapping before training.
+#
+# Builder layout (the ladder builder's own output,
+# src/build_dataset.py, and its smoke levels):
 #   <data-dir>/split.csv             design_id, split (train/val/test)
-#   <data-dir>/designs.csv           the Flight 1 table; holds the Cd
+#   <data-dir>/designs.csv           design_id, Cd
 #   <data-dir>/points/<id>.npy       (N, 6) float32: xyz + normal xyz
 #   <data-dir>/edges/<id>_edges.npy  (2, 16*N) int64: kNN graph, k = 16,
 #                                    baked by the builder, used as-is
+#
+# Uploaded ladder layout (the real level_2500 on Kaggle):
+#   <data-dir>/split.csv             design_id, split (same design ids)
+#   <data-dir>/designs.csv           Experiment (the design id),
+#                                    "Average Cd", A_Car_Length,
+#                                    A_Car_Width, A_Car_Roof_Height
+#   <data-dir>/points/<row>_points.npy   per-car files named by the
+#   <data-dir>/edges/<row>_edges.npy     car's row position in
+#                                        split.csv, zero-padded to
+#                                        5 digits (row 0 -> 00000)
+# The row-position mapping is a hypothesis, not a given: in by_index
+# mode the trainer checks sampled cars' point-cloud extents against
+# their designs.csv dimensions before training and refuses to train
+# if the check fails (see check_index_mapping).
 #
 # TEST DISCIPLINE (the reason this file has no test code path at all):
 # only the train and validation design IDs are ever read out of
@@ -30,6 +49,10 @@
 # Local smoke test (fabricates a tiny level in the exact format and
 # trains on it; proves the code path, proves nothing about accuracy):
 #   python train_gnn.py --smoke
+# Same idea, but in the uploaded ladder layout (numeric file names,
+# Experiment id column, Average Cd, car-dimension columns), including
+# the by_index mapping check:
+#   python train_gnn.py --smoke-real
 
 import argparse
 import csv
@@ -59,13 +82,20 @@ LADDER_POINTS = (2500, 5000, 10000, 20000)
 # validation IDs are ever handed to this class (see run_training).
 
 class CarDataset(torch.utils.data.Dataset):
-    """Reads the ladder level's per-car .npy files as PyG graphs."""
+    """Reads the level's per-car .npy files as PyG graphs.
+
+    The two ladder layouts name the per-car files differently, so
+    run_training resolves every car's file names once and hands
+    them in as file_names, parallel to design_ids: file_names[i]
+    is the (points, edges) file-name pair for design_ids[i]."""
 
     def __init__(self, data_dir: Path, design_ids: list[str],
+                 file_names: list[tuple[str, str]],
                  cd_by_id: dict[str, float], expected_points: int):
         self.points_dir = data_dir / "points"
         self.edges_dir = data_dir / "edges"
         self.design_ids = design_ids
+        self.file_names = file_names
         self.cd_by_id = cd_by_id
         self.expected_points = expected_points
 
@@ -74,12 +104,13 @@ class CarDataset(torch.utils.data.Dataset):
 
     def __getitem__(self, index: int) -> Data:
         design_id = self.design_ids[index]
+        points_name, edges_name = self.file_names[index]
 
         # Points: (N, 6) float32. Columns 0-2 are xyz on the car
         # surface; columns 3-5 are the surface normal at that point.
         # All six are node features: where the point is, and which
         # way the surface faces there.
-        points = np.load(self.points_dir / f"{design_id}.npy")
+        points = np.load(self.points_dir / points_name)
         if points.shape != (self.expected_points, 6):
             raise ValueError(
                 f"{design_id}: expected points shape "
@@ -94,7 +125,7 @@ class CarDataset(torch.utils.data.Dataset):
         # (row 0 source, row 1 target, one column per edge). The
         # builder baked this static kNN graph; the trainer uses it
         # exactly as built, it does not rebuild graphs at load time.
-        edges = np.load(self.edges_dir / f"{design_id}_edges.npy")
+        edges = np.load(self.edges_dir / edges_name)
         if edges.shape != (2, K_NEIGHBORS * self.expected_points):
             raise ValueError(
                 f"{design_id}: expected edges shape "
@@ -191,6 +222,83 @@ def predict(model: nn.Module, loader: DataLoader, device: torch.device,
     return ids, np.concatenate(trues), np.concatenate(preds)
 
 
+# --- the by_index mapping check ----------------------------------------
+
+def check_index_mapping(data_dir: Path, designs: pd.DataFrame,
+                        id_column: str, candidates: list[str],
+                        row_of_id: dict[str, int],
+                        files_by_id: dict[str, tuple[str, str]]) -> None:
+    """Verify the by_index hypothesis before any training happens.
+
+    Hypothesis: in the uploaded ladder layout, the number in a
+    car's file names is its row position in split.csv. That is
+    load-bearing and unproven, so it is checked geometrically: for
+    a sample of cars spread across the split order, the point
+    cloud's per-axis extents (max - min of xyz) must match the
+    car's A_Car_Length / A_Car_Width / A_Car_Roof_Height from
+    designs.csv, either axis-for-axis or as a sorted triple (in
+    case an axis convention differs). Surface-sampled points can
+    fall slightly short of the true extremes, hence the 0.15 m
+    tolerance; a wrong mapping would mismatch most cars by far
+    more than that.
+
+    Candidates are train/val cars only: test files are never
+    opened, not even for this check. Their row positions still
+    span the whole split order, so the hypothesis is tested at
+    positions across the full file. Any failure aborts the run:
+    training on a mis-mapped dataset would pair cars with the
+    wrong labels and produce a confident, meaningless number.
+    """
+    dim_columns = ("A_Car_Length", "A_Car_Width", "A_Car_Roof_Height")
+    missing = [c for c in dim_columns if c not in designs.columns]
+    if missing:
+        raise SystemExit(
+            f"by_index mode needs {', '.join(dim_columns)} in "
+            f"designs.csv to verify the file mapping; missing: "
+            f"{', '.join(missing)} (columns are: "
+            f"{', '.join(designs.columns)}). Training will not start.")
+    dims_by_id = {
+        str(row[id_column]): tuple(float(row[c]) for c in dim_columns)
+        for _, row in designs.iterrows()
+    }
+
+    ordered = sorted(candidates, key=lambda d: row_of_id[d])
+    n_check = min(10, len(ordered))
+    pick_idx = sorted({int(i) for i in
+                       np.linspace(0, len(ordered) - 1, n_check)})
+    picks = [ordered[i] for i in pick_idx]
+
+    print(f"Mapping check (by_index): {len(picks)} cars spread across "
+          f"the split order; point-cloud extents vs designs.csv "
+          f"dimensions, tolerance 0.15 m")
+    failures = 0
+    for design_id in picks:
+        points_name, _ = files_by_id[design_id]
+        points = np.load(data_dir / "points" / points_name)
+        xyz = points[:, :3].astype(np.float64)
+        extents = xyz.max(axis=0) - xyz.min(axis=0)
+        dims = np.array(dims_by_id[design_id])
+        per_axis_ok = bool(np.all(np.abs(extents - dims) <= 0.15))
+        sorted_ok = bool(np.all(np.abs(np.sort(extents)
+                                       - np.sort(dims)) <= 0.15))
+        ok = per_axis_ok or sorted_ok
+        failures += 0 if ok else 1
+        fmt = lambda v: "[" + ", ".join(f"{x:.2f}" for x in v) + "]"
+        print(f"  row {row_of_id[design_id]:5d}  {design_id}  "
+              f"extents {fmt(extents)} m  dims {fmt(dims)} m  "
+              f"{'PASS' if ok else 'FAIL'}", flush=True)
+    if failures:
+        raise SystemExit(
+            f"Index mapping UNVERIFIED: {failures} of {len(picks)} "
+            f"sampled cars' point-cloud extents match neither their "
+            f"designs.csv dimensions axis-for-axis nor sorted. The "
+            f"by_index hypothesis (file number = split.csv row "
+            f"position) is not safe to train on. Training will not "
+            f"start.")
+    print(f"Mapping check: all {len(picks)} sampled cars PASS; the "
+          f"row-position mapping is verified.")
+
+
 # --- training ----------------------------------------------------------
 
 def run_training(args) -> dict:
@@ -215,7 +323,19 @@ def run_training(args) -> dict:
             f"Cd column '{args.cd_column}' not found in designs.csv "
             f"(columns are: {', '.join(designs.columns)}). "
             f"Pass --cd-column with the real name.")
-    cd_by_id = dict(zip(designs["design_id"].astype(str),
+    # The labels table's id column: the builder layout calls it
+    # design_id; the uploaded ladder layout calls it Experiment.
+    # Either way its values are the design ids split.csv carries.
+    if "design_id" in designs.columns:
+        id_column = "design_id"
+    elif "Experiment" in designs.columns:
+        id_column = "Experiment"
+    else:
+        raise SystemExit(
+            f"designs.csv has no design id column: looked for "
+            f"'design_id' and 'Experiment' (columns are: "
+            f"{', '.join(designs.columns)}).")
+    cd_by_id = dict(zip(designs[id_column].astype(str),
                         designs[args.cd_column].astype(float)))
 
     ids_by_split = {
@@ -231,6 +351,46 @@ def run_training(args) -> dict:
     print("Split sizes (test sealed, not loaded): " + ", ".join(
         f"{name} {len(ids)}" for name, ids in ids_by_split.items()))
 
+    # File naming. The two layouts name the per-car files
+    # differently, so resolve every train/val car's file names
+    # once, here. split.csv row order is preserved exactly as read:
+    # in by_index mode a car's row position IS its file number.
+    split_ids_in_order = split["design_id"].astype(str).tolist()
+    row_of_id = {d: i for i, d in enumerate(split_ids_in_order)}
+    points_dir = data_dir / "points"
+    first_id = split_ids_in_order[0]
+    if (points_dir / f"{first_id}.npy").exists():
+        naming_mode = "by_id"
+
+        def file_names_for(design_id: str) -> tuple[str, str]:
+            return (f"{design_id}.npy", f"{design_id}_edges.npy")
+    elif (points_dir / "00000_points.npy").exists():
+        naming_mode = "by_index"
+
+        def file_names_for(design_id: str) -> tuple[str, str]:
+            stem = f"{row_of_id[design_id]:05d}"
+            return (f"{stem}_points.npy", f"{stem}_edges.npy")
+    else:
+        raise SystemExit(
+            f"No per-car points files found under {points_dir}: "
+            f"tried the by_id pattern '{first_id}.npy' and the "
+            f"by_index pattern '00000_points.npy'. Neither exists; "
+            f"this level folder's layout is not one the trainer "
+            f"knows.")
+    print(f"File naming: {naming_mode} "
+          f"(first car {first_id} -> {file_names_for(first_id)[0]})")
+    files_by_id = {d: file_names_for(d)
+                   for ids in ids_by_split.values() for d in ids}
+
+    # In by_index mode the file number = row position mapping is a
+    # hypothesis; verify it geometrically before training (the
+    # check aborts the run if it fails).
+    if naming_mode == "by_index":
+        check_index_mapping(
+            data_dir, designs, id_column,
+            [d for ids in ids_by_split.values() for d in ids],
+            row_of_id, files_by_id)
+
     # Target standardisation from the TRAIN split only: the model
     # trains on (Cd - mean) / std. Validation never touches these
     # numbers, so nothing about the selection leaks into training.
@@ -240,7 +400,9 @@ def run_training(args) -> dict:
           f"(range {train_cd.min():.3f} to {train_cd.max():.3f})")
 
     def make_loader(split_name: str, shuffle: bool) -> DataLoader:
-        dataset = CarDataset(data_dir, ids_by_split[split_name],
+        ids = ids_by_split[split_name]
+        dataset = CarDataset(data_dir, ids,
+                             [files_by_id[d] for d in ids],
                              cd_by_id, args.points)
         return DataLoader(dataset, batch_size=args.batch_size,
                           shuffle=shuffle, num_workers=args.workers)
@@ -409,6 +571,102 @@ def build_smoke_dataset(root: Path) -> int:
     return points_per_car
 
 
+# --- the smoke dataset, uploaded-ladder layout ---------------------------
+# A miniature level in the UPLOADED layout, the one the real
+# level_2500 on Kaggle uses: per-car files named by split.csv row
+# position (00000_points.npy style), designs.csv keyed by an
+# Experiment column with an "Average Cd" target and the three
+# A_Car_* dimension columns. The cars are axis-aligned boxes whose
+# point clouds have exactly the extents the dimension columns
+# claim, so the by_index mapping check must PASS on every sampled
+# car; if the stem resolution were wrong (sorted ids, say, instead
+# of row positions), the check would fail and abort, which is the
+# point of the fixture. split.csv rows are in a fixed shuffled
+# order, and two rows are test rows, like the real file: their
+# files exist on disk and must never be opened.
+
+def build_smoke_dataset_real_format(root: Path) -> int:
+    """Write the tiny real-format dataset; return points-per-car."""
+    points_per_car = 240
+    rng = np.random.default_rng(11)
+    (root / "points").mkdir(parents=True)
+    (root / "edges").mkdir(parents=True)
+
+    # 14 fake cars: 8 train, 4 validation, 2 test. Dimensions vary
+    # car to car on different strides, so neighbouring cars differ
+    # by more than the mapping check's 0.15 m tolerance and a
+    # shifted mapping cannot pass by accident.
+    cars = []
+    split_cycle = ["train"] * 8 + ["val"] * 4 + ["test"] * 2
+    for i in range(14):
+        cars.append({
+            "design_id": f"N_S_WW_WM_{i + 1:03d}",
+            "split": split_cycle[i],
+            "length": 4.20 + 0.09 * ((i * 7) % 11),
+            "width": 1.70 + 0.06 * ((i * 5) % 9),
+            "height": 1.20 + 0.05 * ((i * 3) % 10),
+        })
+    # Fixed shuffled-looking row order for split.csv. The row
+    # position in THIS order is the file number, so the car at
+    # row r gets files {r:05d}_points.npy / {r:05d}_edges.npy.
+    row_order = [5, 0, 11, 3, 8, 1, 13, 6, 9, 2, 12, 4, 10, 7]
+
+    designs, split_rows = [], []
+    for row, car_idx in enumerate(row_order):
+        car = cars[car_idx]
+        half = np.array([car["length"], car["width"],
+                         car["height"]]) / 2.0
+        # Points on the box surface: pick a face, sit on it, draw
+        # the other two coordinates uniformly. The 8 corners are
+        # written explicitly, so the cloud's extents are exactly
+        # (length, width, height).
+        cloud = np.empty((points_per_car, 3), dtype=np.float64)
+        for j in range(points_per_car):
+            axis = int(rng.integers(0, 3))
+            sign = 1.0 if rng.random() < 0.5 else -1.0
+            point = rng.uniform(-half, half)
+            point[axis] = sign * half[axis]
+            cloud[j] = point
+        corners = np.array([[sx, sy, sz]
+                            for sx in (-1.0, 1.0)
+                            for sy in (-1.0, 1.0)
+                            for sz in (-1.0, 1.0)]) * half
+        cloud[:8] = corners
+        # Fake normals: direction from the centre, scaled per axis
+        # so face points point along their face, normalised.
+        normals = cloud / half
+        normals = normals / np.linalg.norm(normals, axis=1,
+                                           keepdims=True)
+        points_out = np.hstack([cloud, normals]).astype(np.float32)
+
+        # Brute-force kNN edges, same layout as the real builder.
+        dist2 = ((cloud[:, None, :] - cloud[None, :, :]) ** 2).sum(axis=2)
+        np.fill_diagonal(dist2, np.inf)
+        neighbours = np.argsort(dist2, axis=1)[:, :K_NEIGHBORS]
+        sources = np.repeat(np.arange(points_per_car), K_NEIGHBORS)
+        targets = neighbours.reshape(-1)
+        edge_index = np.vstack([sources, targets]).astype(np.int64)
+
+        stem = f"{row:05d}"
+        np.save(root / "points" / f"{stem}_points.npy", points_out)
+        np.save(root / "edges" / f"{stem}_edges.npy", edge_index)
+        fake_cd = 0.31 - 0.03 * (car["length"] - 4.20) / 0.90 \
+            + rng.normal(0, 0.002)
+        designs.append({
+            "Experiment": car["design_id"],
+            "Average Cd": round(float(fake_cd), 4),
+            "A_Car_Length": round(car["length"], 3),
+            "A_Car_Width": round(car["width"], 3),
+            "A_Car_Roof_Height": round(car["height"], 3),
+        })
+        split_rows.append({"design_id": car["design_id"],
+                           "split": car["split"]})
+
+    pd.DataFrame(designs).to_csv(root / "designs.csv", index=False)
+    pd.DataFrame(split_rows).to_csv(root / "split.csv", index=False)
+    return points_per_car
+
+
 # --- the command line ----------------------------------------------------
 
 def main(argv=None) -> int:
@@ -454,6 +712,13 @@ def main(argv=None) -> int:
     parser.add_argument("--smoke", action="store_true",
                         help="Build a tiny synthetic level in the exact "
                              "ladder format and run a few epochs on it.")
+    parser.add_argument("--smoke-real", action="store_true",
+                        help="Build a tiny synthetic level in the "
+                             "UPLOADED ladder layout (numeric file "
+                             "names, Experiment id column, Average Cd, "
+                             "car-dimension columns) and run a few "
+                             "epochs on it, including the by_index "
+                             "mapping check.")
     parser.add_argument("--smoke-epochs", type=int, default=2,
                         help="Epochs for --smoke (default: 2).")
     args = parser.parse_args(argv)
@@ -476,6 +741,27 @@ def main(argv=None) -> int:
         print(f"SMOKE OK: {args.smoke_epochs} epochs end to end on the "
               f"synthetic level (val R2 {summary['val_r2']:.4f}, "
               f"meaningless at this size, as expected).")
+        return 0
+
+    if args.smoke_real:
+        with tempfile.TemporaryDirectory() as tmp:
+            smoke_root = Path(tmp) / "level_smoke_real"
+            smoke_points = build_smoke_dataset_real_format(smoke_root)
+            args.data_dir = str(smoke_root)
+            args.points = smoke_points
+            args.out_dir = str(Path(tmp) / "smoke_real_results")
+            args.epochs = args.smoke_epochs
+            args.batch_size = 4
+            args.workers = 0
+            # The fixture's target column, as in the real upload;
+            # the mapping check runs inside run_training because
+            # the fixture resolves to by_index mode.
+            args.cd_column = "Average Cd"
+            summary = run_training(args)
+        print(f"SMOKE-REAL OK: {args.smoke_epochs} epochs end to end "
+              f"on the synthetic uploaded-layout level, mapping check "
+              f"included (val R2 {summary['val_r2']:.4f}, meaningless "
+              f"at this size, as expected).")
         return 0
 
     if args.points not in LADDER_POINTS:
