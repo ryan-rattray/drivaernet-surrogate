@@ -42,6 +42,11 @@
 # Selection metric: validation R2. The checkpoint that survives is the
 # best-validation epoch, not the last one.
 #
+# Every epoch logs train AND validation loss (eval-mode MSE on the
+# standardised targets) and R2, printed and written to
+# gnn_history.csv in the out dir, so the curves can be plotted from
+# the file rather than scraped from logs.
+#
 # Kaggle usage:
 #   python train_gnn.py --data-dir /kaggle/input/<dataset>/level_2500 \
 #       --points 2500 --epochs 50 --batch-size 16 --workers 2 \
@@ -220,6 +225,21 @@ def predict(model: nn.Module, loader: DataLoader, device: torch.device,
         trues.append(batch.y.cpu().numpy())
         ids.extend(batch.design_id)
     return ids, np.concatenate(trues), np.concatenate(preds)
+
+
+def evaluate_split(model: nn.Module, loader: DataLoader,
+                   device: torch.device, cd_mean: float,
+                   cd_std: float) -> tuple[float, float]:
+    """One eval-mode pass over a split. Returns (MSE on the
+    standardised targets, R2 in real Cd units). Built on predict(),
+    so these are exactly the predictions the results and history
+    files are made from. The standardised MSE is the raw-unit MSE
+    divided by cd_std**2: standardising shifts both target and
+    prediction by the same mean and scales both by the same std,
+    so the squared errors scale by exactly 1 / cd_std**2."""
+    _, trues, preds = predict(model, loader, device, cd_mean, cd_std)
+    mse = float(np.mean((trues - preds) ** 2)) / cd_std ** 2
+    return mse, r2_score_np(trues, preds)
 
 
 # --- the by_index mapping check ----------------------------------------
@@ -409,6 +429,10 @@ def run_training(args) -> dict:
 
     train_loader = make_loader("train", shuffle=True)
     val_loader = make_loader("val", shuffle=False)
+    # A second, unshuffled train loader for the per-epoch eval-mode
+    # read (see the epoch loop): order is irrelevant to loss and R2,
+    # but a fixed order keeps the read reproducible epoch to epoch.
+    train_eval_loader = make_loader("train", shuffle=False)
 
     model = CdGraphNet(hidden=args.hidden, dropout=args.dropout).to(device)
     n_params = sum(p.numel() for p in model.parameters())
@@ -422,11 +446,23 @@ def run_training(args) -> dict:
     best_val_r2 = -math.inf
     best_epoch = 0
     best_path = out_dir / "gnn_best.pt"
+
+    # Per-epoch history, written incrementally (header now, one row
+    # per epoch, flushed each time) so a run that dies mid-way still
+    # leaves a plottable record: epoch, train_loss, val_loss,
+    # train_r2, val_r2. Future plots read this file; nobody scrapes
+    # the printed log.
+    history_file = out_dir / "gnn_history.csv"
+    history_fh = open(history_file, "w", newline="", encoding="utf-8")
+    history_writer = csv.writer(history_fh)
+    history_writer.writerow(["epoch", "train_loss", "val_loss",
+                             "train_r2", "val_r2"])
+    history_fh.flush()
+
     started = time.time()
 
     for epoch in range(1, args.epochs + 1):
         model.train()
-        total_loss, total_cars = 0.0, 0
         for batch in train_loader:
             batch = batch.to(device)
             target = (batch.y - cd_mean) / cd_std
@@ -435,16 +471,24 @@ def run_training(args) -> dict:
             loss = loss_fn(out, target)
             loss.backward()
             optimiser.step()
-            total_loss += loss.item() * batch.num_graphs
-            total_cars += batch.num_graphs
         scheduler.step()
 
-        # Every epoch ends with a validation read. Validation is the
-        # selection metric: the surviving checkpoint is the best
-        # validation epoch, not the last epoch.
-        _, val_true, val_pred = predict(model, val_loader, device,
-                                        cd_mean, cd_std)
-        val_r2 = r2_score_np(val_true, val_pred)
+        # Every epoch ends with eval-mode reads of BOTH splits:
+        # loss (MSE on the standardised targets) and R2, train and
+        # validation alike. Validation is still the selection
+        # metric: the surviving checkpoint is the best validation
+        # epoch, not the last epoch.
+        #
+        # DELIBERATE CHANGE from runs 1-2: the printed train loss is
+        # now this eval-mode train MSE (dropout off, weights frozen
+        # after the epoch), so it is directly comparable to the val
+        # loss beside it. Runs 1-2 printed the training-mode batch
+        # average instead (dropout on, weights still moving), which
+        # is not comparable to anything else in their logs.
+        train_loss, train_r2 = evaluate_split(
+            model, train_eval_loader, device, cd_mean, cd_std)
+        val_loss, val_r2 = evaluate_split(
+            model, val_loader, device, cd_mean, cd_std)
         marker = ""
         if val_r2 > best_val_r2:
             best_val_r2 = val_r2
@@ -456,9 +500,16 @@ def run_training(args) -> dict:
                        best_path)
             marker = "  <- best so far, checkpoint saved"
         print(f"Epoch {epoch:3d}/{args.epochs}  "
-              f"train loss {total_loss / total_cars:.4f}  "
+              f"train loss {train_loss:.4f}  "
+              f"val loss {val_loss:.4f}  "
+              f"train R2 {train_r2:.4f}  "
               f"val R2 {val_r2:.4f}{marker}", flush=True)
+        history_writer.writerow([epoch, train_loss, val_loss,
+                                 train_r2, val_r2])
+        history_fh.flush()
 
+    history_fh.close()
+    print(f"Wrote {history_file}")
     elapsed = time.time() - started
 
     # Reload the best checkpoint and record its train/val predictions.
@@ -514,6 +565,7 @@ def run_training(args) -> dict:
     print(f"train_r2_at_best: {split_r2['train']:.4f}")
     print(f"epochs_run: {args.epochs}")
     print(f"wall_time_min: {elapsed / 60:.1f}")
+    print(f"history_file: {history_file}")
     print("========================================")
     return {"val_r2": best_val_r2, "best_epoch": best_epoch,
             "train_r2": split_r2["train"], "seconds": elapsed}
