@@ -6,3 +6,6 @@ __pycache__/
 .venv/
 data/points/
 data/level_*/
+*-upload/
+*-upload.zip
+data/edges/
