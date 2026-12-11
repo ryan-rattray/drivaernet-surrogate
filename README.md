@@ -57,7 +57,7 @@ What is next: the 10,000 point run, staged at a learning rate of 3e-4, and then 
 
 ## The Film
 
-"GNN Forward Pass in Intuitive 3D" is a 5:36 explainer film that animates one forward pass of the trained network end to end. A car becomes a point cloud, the cloud becomes a kNN graph, the EdgeConv layers build each point's description out of its neighbors, pooling squeezes the whole car into 256 numbers, and the head turns those into a prediction. On the hero car the film follows, the model says 0.294 against a true Cd of 0.297. The final 1080p film will be attached to a GitHub Release on this repo.
+"GNN Forward Pass in Intuitive 3D" is a 5:36 explainer film that animates one forward pass of the trained network end to end. A car becomes a point cloud, the cloud becomes a kNN graph, the EdgeConv layers build each point's description out of its neighbors, pooling squeezes the whole car into 256 numbers, and the head turns those into a prediction. On the hero car the film follows, the model says 0.294 against a true Cd of 0.297. The final 1080p film is attached to the [film-v1 release](https://github.com/ryan-rattray/drivaernet-surrogate/releases/tag/film-v1).
 
 ## Shapash Mirror Analysis
 
