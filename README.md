@@ -1,14 +1,10 @@
 # DrivAerNet Surrogate
-An experiment in surrogate CAE modeling, with a touch of tabular foundation model predictions.
+An experiment in surrogate CAE modeling: predicting a car's drag coefficient (Cd) from its shape.
 
-Predicting drag coefficient (Cd) from DrivAerNet++ design parameters.
-Four models are compared, using the authors' original split:  
-- gradient boosting (LightGBM)
-- a hand-built PyTorch MLP
-- a tabular foundation model (TabPFN)
-- mesh GNN using 3D geometry as input
+The main event is a graph neural network built from scratch that reads a point cloud sampled from the car's surface and predicts Cd from geometry alone. A tabular lane (gradient boosting, a hand-built MLP, and the TabPFN foundation model) runs alongside it as the baseline to beat, on the same split.
 
 Dataset:  DrivAerNet++ (Elrefaie et al., NeurIPS 2024), CC BY-NC 4.0
+Split: 3,051 train / 555 validation / 559 test. For the GNN, the test set is sealed and has never been scored; validation is its selection metric.
 
 ## Stages and Status
 
@@ -18,9 +14,10 @@ each with its own done criteria. This allows me to do cool things like play with
 - **Flight 1:  The tabular surrogate (complete 11-8-2026).** Predict Cd from the design parameters with traditional ML and a tabular foundation model.  R² of predicted values vs ground truth is the chosen metric.
 
 - **Flight 2: The geometric surrogate (in process.)**
--   A graph neural network built from scratch on the car meshes, predicting Cd from geometry alone on the same split, compared against a pretrained 3D backbone adapted to the task.
--   Stair 1 (the data) is complete: the mesh archives holding the split designs are downloaded, an inventory script verifies all 4,165 split designs are present in them, and the first car has been sampled into a 5,000-point cloud.
--   Stair 2 (the point clouds) is in process: the STL meshes are being converted into point clouds at four resolutions (2,500 / 5,000 / 10,000 / 20,000 points per car), each with a k=16 nearest-neighbor graph, into per-resolution folders. The 5,000-point level is building now; the full ladder is roughly three days of conversion on my laptop. The mirror-resolution question raised at this stair was checked separately (see the Shapash Mirror Analysis section): mirror position accounts for about 3% of Cd importance in both tabular models, so the ladder keeps native sampling and no mirror-weighted variant is planned.
+-   A graph neural network built from scratch on the car geometry, predicting Cd from a surface point cloud on the same split.
+-   Stair 1 (the data) is complete: the mesh archives holding the split designs are downloaded, and an inventory script verifies all 4,165 split designs are present in them.
+-   Stair 2 (the point clouds) is complete: the STL meshes are converted into point clouds at four resolutions (2,500 / 5,000 / 10,000 / 20,000 points per car), each with a k=16 nearest-neighbor graph baked in. The mirror-resolution question raised at this stair was checked separately (see the Shapash Mirror Analysis section): mirror position accounts for about 3% of Cd importance in both tabular models, so the ladder keeps native sampling and no mirror-weighted variant is planned.
+-   Stair 3 (the GNN) is in process: the EdgeConv network is built and trained at the 2,500 and 5,000 point levels (see the Flight 2 results below). The 10,000 point run is staged and next; the 20,000 point run follows it.
 
 - **Flight 3: Serve it (planned).** One of the surrogates behind a small API, containerized, so the repo can be cloned and run with one command.
 
@@ -37,13 +34,30 @@ Gradient boosting and MLP were run with default settings.  Tuning will occur in 
 TabPFN has test results already, as there is no training.   
 | Contender | What it is | Train R² | Val R² | Test R² |
 |---|---|---|---|---|
-| Gradient boosting | the conventional tool, trained | 0.9123343713333352 | 0.6356559013459231 | deferred |
+| Gradient boosting | the conventional tool, trained | 0.9123343713333352 | 0.6356559013459231 | 0.6469 |
 | PyTorch MLP | hand-built network, trained | 0.811007961730985 | 0.3193305738393898 | deferred |
 | TabPFN | foundation model, context only, no training | — (no training) | 0.8123367964963065 | 0.8185785487036595 |
 
 - TabPFN beat both of the default-value trained traditional models on validation results.
 - Both of the trained traditional models overfit significantly.
 - The hand-built PyTorch MLP with typical default settings was not at all competitive on this data.
+
+**Flight 2:  The GNN**
+
+The network (CdGraphNet, in `flight2/train_gnn.py`) is an EdgeConv network built in PyTorch Geometric, with 67,457 parameters. Each car enters as a point cloud with its k=16 nearest-neighbor graph baked into the dataset files. Three EdgeConv layers take each point from 6 input numbers (position plus surface normal) through widths of 64 and 64 to 128. Global max and mean pooling then combine all the points into one 256-number description of the whole car, and a small head (256 to 64 to 1) turns that into the Cd prediction. Training runs on Kaggle; the test set is never touched.
+
+| Point cloud | Learning rate | Validation R² |
+|---|---|---|
+| 2,500 points | 1e-3 | 0.8097 |
+| 5,000 points | 3e-4 | 0.8182 |
+
+The 5,000 point model sits ahead of the TabPFN validation mark (0.8123) in the Flight 1 table. The lesson that run taught: at a learning rate of 1e-3, the 5,000 point run flatlined completely, and dropping the rate to 3e-4 fixed it. Learning rate is a per-point-count setting in this project, not a constant.
+
+What is next: the 10,000 point run, staged at a learning rate of 3e-4, and then the 20,000 point run.
+
+## The Film
+
+"GNN Forward Pass in Intuitive 3D" is a 5:36 explainer film that animates one forward pass of the trained network end to end. A car becomes a point cloud, the cloud becomes a kNN graph, the EdgeConv layers build each point's description out of its neighbors, pooling squeezes the whole car into 256 numbers, and the head turns those into a prediction. On the hero car the film follows, the model says 0.294 against a true Cd of 0.297. The final 1080p film will be attached to a GitHub Release on this repo.
 
 ## Shapash Mirror Analysis
 
@@ -151,7 +165,12 @@ drivaernet-surrogate/
 ├── data/
 │   ├── designs.csv          (not distributed; see The Data)
 │   ├── split.csv            (the authors' published train/val/test split)
-│   └── points/              (sampled point clouds; gitignored, built by sample_one.py)
+│   ├── points/              (sampled point clouds; gitignored, built by sample_one.py)
+│   └── level_*/             (the point-cloud ladder, graphs baked in; gitignored)
+├── flight2/
+│   ├── train_gnn.py         (CdGraphNet, the EdgeConv GNN trainer; runs on Kaggle)
+│   ├── RUN-SHEET.md         (run settings, including the per-level learning rates)
+│   └── README.md
 ├── results/
 │   ├── comparison.md        (the comparison table, built by compare_results.py)
 │   ├── data_check.txt
@@ -207,6 +226,7 @@ stair order:
 - `python -m pytest` — split integrity and results-file rules (3 tests)
 - `python src/check_mesh_download.py` — inventory the mesh archives against the split; writes results/mesh_inventory.txt
 - `python src/sample_one.py` — sample one split car into data/points/ and render results/first_car_points.png
+- `flight2/train_gnn.py` — the GNN trainer; runs on Kaggle against the ladder datasets, not in the local venv (see flight2/RUN-SHEET.md)
 
 
 ## Ground Rules
