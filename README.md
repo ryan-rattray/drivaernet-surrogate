@@ -17,7 +17,7 @@ each with its own done criteria. This allows me to do cool things like play with
 -   A graph neural network built from scratch on the car geometry, predicting Cd from a surface point cloud on the same split.
 -   Stair 1 (the data) is complete: the mesh archives holding the split designs are downloaded, and an inventory script verifies all 4,165 split designs are present in them.
 -   Stair 2 (the point clouds) is complete: the STL meshes are converted into point clouds at four resolutions (2,500 / 5,000 / 10,000 / 20,000 points per car), each with a k=16 nearest-neighbor graph baked in. The mirror-resolution question raised at this stair was checked separately (see the Shapash Mirror Analysis section): mirror position accounts for about 3% of Cd importance in both tabular models, so the ladder keeps native sampling and no mirror-weighted variant is planned.
--   Stair 3 (the GNN) is in process: the EdgeConv network is built and trained at the 2,500 and 5,000 point levels (see the Flight 2 results below). The 10,000 point run is staged and next; the 20,000 point run follows it.
+-   Stair 3 (the GNN) is in process: the EdgeConv network is built and trained at the 2,500, 5,000, and 10,000 point levels (see the Flight 2 results below). The 20,000 point run is staged and next.
 
 - **Flight 3: Serve it (planned).** One of the surrogates behind a small API, containerized, so the repo can be cloned and run with one command.
 
@@ -50,10 +50,13 @@ The network (CdGraphNet, in `flight2/train_gnn.py`) is an EdgeConv network built
 |---|---|---|
 | 2,500 points | 1e-3 | 0.8097 |
 | 5,000 points | 3e-4 | 0.8182 |
+| 10,000 points | 3e-4 | 0.8405 |
 
 The 5,000 point model sits ahead of the TabPFN validation mark (0.8123) in the Flight 1 table. The lesson that run taught: at a learning rate of 1e-3, the 5,000 point run flatlined completely, and dropping the rate to 3e-4 fixed it. Learning rate is a per-point-count setting in this project, not a constant.
 
-What is next: the 10,000 point run, staged at a learning rate of 3e-4, and then the 20,000 point run.
+The 10,000 point run finished all 50 epochs on 2026-12-14 in about 3 hours 15 minutes, and peaked late: its best validation R² of 0.8405 arrived at epoch 42, where the smaller runs had peaked near epoch 21.
+
+What is next: the 20,000 point run, same recipe (learning rate 3e-4, k=16), with its dataset uploaded to Kaggle on 2026-12-16. After it, the ladder rule decides: a 30,000 point run only if 20,000 beats 10,000 by at least +0.03, otherwise the effort goes to tuning at 20,000 points.
 
 ## The Film
 
