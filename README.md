@@ -172,11 +172,14 @@ drivaernet-surrogate/
 │   └── level_*/             (the point-cloud ladder, graphs baked in; gitignored)
 ├── flight2/
 │   ├── train_gnn.py         (CdGraphNet, the EdgeConv GNN trainer; runs on Kaggle)
+│   ├── kaggle_run.ipynb     (the Kaggle notebook that runs the trainer)
+│   ├── make_notebook.py     (generates kaggle_run.ipynb)
 │   ├── RUN-SHEET.md         (run settings, including the per-level learning rates)
 │   └── README.md
 ├── results/
 │   ├── comparison.md        (the comparison table, built by compare_results.py)
 │   ├── data_check.txt
+│   ├── dataset_summary_*.txt (per-level build verification: all 4,165 designs built, none missing)
 │   ├── first_car_points.png (the first split car as a 5,000-point cloud)
 │   ├── gbdt_results.txt
 │   ├── mesh_inventory.txt   (which split designs the mesh archives hold)
@@ -188,6 +191,7 @@ drivaernet-surrogate/
 │   ├── render_points_5k.png
 │   ├── render_points_10k.png
 │   ├── render_points_20k.png
+│   ├── sample_*.png          (one sampled car per level and split, 12 renders)
 │   └── tabpfn_results.txt
 ├── shapash/                 (mirror-importance analysis; see shapash/README.md)
 │   ├── README.md            (the question, the method, the verdict)
@@ -233,7 +237,7 @@ stair order:
 
 
 ## Ground Rules
-- Validation is the selection metric. Test never feeds a decision for a trained model; the trained contenders' test reads are deferred to the later decision comparison.
+- Validation is the selection metric. Test never feeds a decision for a trained model; the trained contenders' test reads are deferred to the later decision comparison. One recorded exception: gradient boosting's single test read (0.6469 in the Flight 1 table), taken once for the record and used for no decision.
 - TabPFN is exempt from deferral: it does not train or tune, so its test read has no feedback loop.
 - When tuning happens later, the champion refits on train plus validation with its configuration frozen before any test read.
 
