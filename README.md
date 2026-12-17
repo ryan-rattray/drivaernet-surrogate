@@ -52,13 +52,22 @@ The network (CdGraphNet, in `flight2/train_gnn.py`) is an EdgeConv network built
 | 10,000 points | 3e-4 | 0.8405 |
 | 20,000 points | 3e-4 | 0.8593 |
 
+![Validation R2 curves for the four k=16 runs](results/val-r2-curves.png)
+*Validation R² over the 50 epochs, all four k=16 runs. The small clouds peak early; the 20,000 point run peaks latest and highest.*
+
 The 5,000 point model sits ahead of the TabPFN validation mark (0.8123) in the Flight 1 table. The lesson that run taught: at a learning rate of 1e-3, the 5,000 point run flatlined completely, and dropping the rate to 3e-4 fixed it. Learning rate is a per-point-count setting in this project, not a constant.
 
 The 10,000 point run finished all 50 epochs on 2026-12-14 in about 3 hours 15 minutes, and peaked late: its best validation R² of 0.8405 arrived at epoch 42, where the smaller runs had peaked near epoch 21.
 
 The 20,000 point run completed the ladder, with its best validation R² of 0.8593 at epoch 30. The ladder rule then decided: 20,000 beat 10,000 by +0.0188, under the +0.03 threshold, so there is no 30,000 point run. The GNN itself stays untuned, by design: the ladder is a controlled experiment with one variable at a time, and the tuning effort went to the tabular baselines instead.
 
+![Predicted against actual Cd, 20,000 point model, validation split](results/pred-vs-actual-20000.png)
+*Predicted against actual Cd on the validation split, 20,000 point model (validation R² 0.859).*
+
 **The k=32 ladder.** The follow-up question was about receptive field: k is not just a neighbor count, it is how much of the car's surface each point sees, so at fixed k a denser cloud makes each point's patch smaller. The second ladder holds everything else constant and changes only k, 16 to 32.
+
+![Surface coverage of one point's receptive field by resolution and layer](results/receptive-field-coverage.png)
+*How much of the car one point on the hood can see after each EdgeConv layer, by resolution (k=16). More points at the same k means each point's patch of the surface gets smaller.*
 
 | Point cloud | k=32 validation R² | vs k=16 |
 |---|---|---|
@@ -118,6 +127,9 @@ split contains only smooth-underbody designs, so only seven of the
 fifteen archives hold split designs (about 360 GB). The meshes live
 on a local drive and are not distributed here; sampled point clouds
 under data/points/ are gitignored.
+
+![One car as the full mesh and at the four point counts](results/render_grid.png)
+*One car at every point count: the full mesh, then the 20,000, 10,000, 5,000, and 2,500 point clouds the ladder trains on.*
 
 Original project and dataset: [DrivAerNet++ official repository](https://github.com/Mohamedelrefaie/DrivAerNet)
 
@@ -204,6 +216,9 @@ drivaernet-surrogate/
 │   ├── render_points_5k.png
 │   ├── render_points_10k.png
 │   ├── render_points_20k.png
+│   ├── pred-vs-actual-20000.png (predicted against actual Cd, 20,000 point model)
+│   ├── receptive-field-coverage.png (one point's surface coverage by resolution and layer)
+│   ├── val-r2-curves.png      (validation R² curves, the four k=16 runs)
 │   ├── sample_*.png          (one sampled car per level and split, 12 renders)
 │   ├── gbdt_tuning.csv, mlp_tuning.csv  (the tuning sweeps, per config)
 │   ├── gbdt_tuned_results.txt, mlp_tuned_results.txt  (the tuned champions)
