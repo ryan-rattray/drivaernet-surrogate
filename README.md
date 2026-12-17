@@ -21,11 +21,6 @@ each with its own done criteria. This allows me to do cool things like play with
 
 - **Flight 3: Serve it (built; deployment parked).** One of the surrogates behind a small API, containerized, so the repo can be cloned and run with one command. The FastAPI app in `serve/`, around the 20,000-point k=16 checkpoint, is built and verified locally: its predictions on three real validation designs match the Kaggle-recorded values to about 1e-8. The Dockerfile is written but has never been built; Docker is not installed on the build machine. Deployment is parked: Hugging Face now charges for Docker Spaces, and this project does not pay for hosting. Render's free tier is the leading candidate if deployment resumes; no host is chosen.
 
-- **Flight 4: Package the portfolio (planned).** Create the visualizations:
-    - predicted-vs-actual figures (in `results/`)
-    - mesh renders (in `results/`)
-    - a demo page with sliders for the 23 parameters driving live Cd predictions — parked. It would run the weakest model in the project and read as fluff; it only makes sense later, on top of the real Flight 3 API.
-
 ## Running Results
 **Flight 1:  Tabular Models**
 
