@@ -13,10 +13,10 @@ The run this sheet staged, and everything after it, has happened:
   0.8593 (20,000). The ladder rule gave no 30,000-point run (+0.0188
   against a +0.03 threshold).
 - A second ladder at k=32 followed: 10,000 complete at 0.8482;
-  5,000 and 20,000 cut short by Kaggle's weekly GPU quota on
-  2026-12-17, best checkpoints standing at 0.8373 (epoch 28) and
-  0.8444 (epoch 26); the 2,500 rung and a k=8 rung at 10,000 are
-  queued behind the 2026-12-18 quota reset.
+  5,000 complete at 0.8373 (epoch 36); 20,000 still running on
+  2026-12-17, best so far 0.8444 (epoch 26); the 2,500 rung and
+  a k=8 rung at 10,000 are queued behind the 2026-12-18 quota
+  reset.
 - The tabular boundary work is done: GBDT and MLP tuned, refit on
   train+val, one test read each (0.6865 and 0.6432). The GNN's test
   read is still to come, after its own train+val refit.

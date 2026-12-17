@@ -17,7 +17,7 @@ each with its own done criteria. This allows me to do cool things like play with
 -   A graph neural network built from scratch on the car geometry, predicting Cd from a surface point cloud on the same split.
 -   Stair 1 (the data) is complete: the mesh archives holding the split designs are downloaded, and an inventory script verifies all 4,165 split designs are present in them.
 -   Stair 2 (the point clouds) is complete: the STL meshes are converted into point clouds at four resolutions (2,500 / 5,000 / 10,000 / 20,000 points per car), each with a k=16 nearest-neighbor graph baked in. The mirror-resolution question raised at this stair was checked separately (see the Shapash Mirror Analysis section): mirror position accounts for about 3% of Cd importance in both tabular models, so the ladder keeps native sampling and no mirror-weighted variant is planned.
--   Stair 3 (the GNN): the k=16 ladder is complete at all four point levels (see the Flight 2 results below). A second ladder at k=32, the receptive-field follow-up, is in process: one rung complete, two cut short by Kaggle's weekly GPU quota, and the last rung plus a k=8 rung at 10,000 points queued behind the quota reset. The GNN's own test read is still to come: a refit on train plus validation at 20,000 points, k=16, after the reset, then a single read. Until then its test set stays sealed.
+-   Stair 3 (the GNN): the k=16 ladder is complete at all four point levels (see the Flight 2 results below). A second ladder at k=32, the receptive-field follow-up, is in process: two rungs complete, the 20,000 point rung still running, and the last rung plus a k=8 rung at 10,000 points queued behind the quota reset. The GNN's own test read is still to come: a refit on train plus validation at 20,000 points, k=16, after the reset, then a single read. Until then its test set stays sealed.
 
 - **Flight 3: Serve it (built; deployment parked).** One of the surrogates behind a small API, containerized, so the repo can be cloned and run with one command. The FastAPI app in `serve/`, around the 20,000-point k=16 checkpoint, is built and verified locally: its predictions on three real validation designs match the Kaggle-recorded values to about 1e-8. The Dockerfile is written but has never been built; Docker is not installed on the build machine. Deployment is parked: Hugging Face now charges for Docker Spaces, and this project does not pay for hosting. Render's free tier is the leading candidate if deployment resumes; no host is chosen.
 
@@ -72,11 +72,11 @@ The 20,000 point run completed the ladder, with its best validation R² of 0.859
 | Point cloud | k=32 validation R² | vs k=16 |
 |---|---|---|
 | 2,500 points | queued | — |
-| 5,000 points | 0.8373 at epoch 28 (quota-cut) | +0.0191 |
+| 5,000 points | 0.8373 at epoch 36 (complete) | +0.0191 |
 | 10,000 points | 0.8482 at epoch 34 (complete) | +0.0077 |
-| 20,000 points | 0.8444 at epoch 26 (quota-cut) | −0.0149 |
+| 20,000 points | 0.8444 at epoch 26 (still running) | −0.0149 |
 
-The 5,000 and 20,000 point runs were cut short on 2026-12-17 when Kaggle's weekly GPU quota ran out; the trainer keeps its best-validation checkpoint as it goes, so the numbers above are those runs' results, at the epochs shown. The 2,500 point rung and a k=8 rung at 10,000 points (a third point on the k curve) are queued for after the quota reset on 2026-12-18. No k=8 run at 20,000 points is planned; that gets decided after the 10,000 result.
+The 5,000 point run completed on 2026-12-17, best 0.8373 at epoch 36. The 20,000 point run was still running that morning, past the point where Kaggle's weekly quota read empty; its number above is its best so far, and the trainer keeps its best-validation checkpoint as it goes. The 2,500 point rung and a k=8 rung at 10,000 points (a third point on the k curve) are queued for after the quota reset on 2026-12-18. No k=8 run at 20,000 points is planned; that gets decided after the 10,000 result.
 
 What is next for the GNN: after the quota reset, a refit on train plus validation at 20,000 points, k=16, configuration frozen, and then its single test read. Until that read, the GNN's test set has never been scored.
 
