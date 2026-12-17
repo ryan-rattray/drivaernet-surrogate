@@ -1,0 +1,12 @@
+# Flight 3 serving stack. CPU-only torch: the surrogate is a
+# 67k-parameter EdgeConv network, inference is a single forward pass
+# per car, and CPU wheels keep the image (and a Hugging Face free-tier
+# Space) small. The extra index is where the +cpu builds live.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.5.1+cpu
+torch-geometric==2.6.1
+fastapi==0.115.6
+uvicorn==0.32.1
+python-multipart==0.0.20
+numpy==2.1.3
+pandas==2.2.3
