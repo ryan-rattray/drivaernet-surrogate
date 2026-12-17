@@ -1,0 +1,8 @@
+contender: gradient boosting, tuned (LightGBM LGBMRegressor)
+library: LightGBM LGBMRegressor
+train_rows: 3051
+val_rows: 555
+test_rows: 559
+train_r2: 0.9451333713991966
+val_r2: 0.6516332401663212
+config: learning_rate=0.05, num_leaves=31, min_child_samples=20, subsample=1.0 (subsample_freq=0), colsample_bytree=0.85, reg_alpha=0.0, reg_lambda=0.1, n_estimators<=3000, best_iteration=872, early_stopping=validation split (100 rounds), seed=42; best of 70 configs in src/tune_gbdt.py (seeded random coarse stage + refine stage), selection on validation R2 only, test split never scored

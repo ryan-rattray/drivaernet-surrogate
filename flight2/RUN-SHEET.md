@@ -1,9 +1,30 @@
 # Flight 2 — First GNN Training Run Sheet
 
-Built 2026-12-09 (background build, at Ryan's word). Status: **package
-complete and smoke-tested; the Kaggle run itself is NOT launched.** One
-step needs Ryan (bottom of this sheet) because the point-cloud data
-lives on REDFIVE.
+Built 2026-12-09 (background build, at Ryan's word). Status at build:
+**package complete and smoke-tested; the Kaggle run itself is NOT
+launched.**
+
+## Status addendum (2026-12-17) — everything below this is the original Dec 9 sheet
+
+The run this sheet staged, and everything after it, has happened:
+
+- The 2,500-point run and the rest of the k=16 ladder are complete:
+  validation R² 0.8097 (2,500), 0.8182 (5,000), 0.8405 (10,000),
+  0.8593 (20,000). The ladder rule gave no 30,000-point run (+0.0188
+  against a +0.03 threshold).
+- A second ladder at k=32 followed: 10,000 complete at 0.8482;
+  5,000 and 20,000 cut short by Kaggle's weekly GPU quota on
+  2026-12-17, best checkpoints standing at 0.8373 (epoch 28) and
+  0.8444 (epoch 26); the 2,500 rung and a k=8 rung at 10,000 are
+  queued behind the 2026-12-18 quota reset.
+- The tabular boundary work is done: GBDT and MLP tuned, refit on
+  train+val, one test read each (0.6865 and 0.6432). The GNN's test
+  read is still to come, after its own train+val refit.
+- Flight 3 is in process: the 20,000-point k=16 checkpoint is being
+  served behind a FastAPI app in `serve/`.
+- Current results live in the main README; the run-by-run history is
+  in the sprint's RUN-LOG. This sheet remains the record of how the
+  first run was packaged.
 
 Package: `hidden_files/flight2-training/`
 

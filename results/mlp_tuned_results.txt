@@ -1,0 +1,9 @@
+contender: PyTorch MLP (hand-built), tuned
+architecture: 23 -> 256 -> 128 -> 1, ReLU
+epochs: 300 max, early stopping on validation R2 (patience 30), best epoch 84
+train_rows: 3051
+val_rows: 555
+test_rows: 559
+train_r2: 0.8726091384887695
+val_r2: 0.6265963912010193
+config: hidden=(256, 128), lr=0.001, weight_decay=0.0, dropout=0.0, batch_size=64, target_standardized=True (StandardScaler on y, fit on train; the defaults script does not standardize the target), features StandardScaler fit on train, Adam, MSELoss, seed=42; best of 28 unique configs in src/tune_mlp.py (staged sweep), selection on validation R2 only, test split never scored

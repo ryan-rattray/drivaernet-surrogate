@@ -1,0 +1,31 @@
+contender: PyTorch MLP (hand-built), tuned — Flight 2 boundary test read
+date: 2026-12-17
+library: PyTorch 2.14.1+cpu (torch.set_num_threads(2), as in src/tune_mlp.py), scikit-learn 1.9.1, Python 3.12.3
+split: frozen split via src/common.py load_frames (seed 42); train 3051 / val 555 / test 559
+target: Drag_Value; features: the 23 design parameters in src/common.py FEATURES
+
+sanity gate (before any test scoring): the frozen tuned config was re-run on
+train only with validation early stopping, using the exact src/tune_mlp.py
+code path. Reproduced the recorded tuned values bit-exactly:
+  val_r2 reproduced: 0.6265963912010193 (recorded 0.6265963912010193, diff 0.0)
+  train_r2 reproduced: 0.8726091384887695, best_epoch reproduced: 84 of 114 epochs run
+
+frozen tuned config: architecture 23 -> 256 -> 128 -> 1, ReLU; lr=0.001,
+weight_decay=0.0, dropout=0.0, batch_size=64, target standardized, features
+StandardScaler, Adam, MSELoss, seed=42 (from results/mlp_tuned_results.txt;
+best of 28 unique configs in src/tune_mlp.py, selection on validation R2 only)
+
+refit protocol: refit on train+val combined (3051 + 555 = 3606 rows, train
+block then val block) following the winning tuning protocol exactly:
+feature StandardScaler fit on train+val, target StandardScaler fit on
+train+val, DataLoader batch 64 shuffled with generator seed 42, Adam
+lr=0.001, trained for exactly the recorded best epoch count (84 epochs) with
+no early stopping (validation is inside the training data). Predictions
+un-standardized with the target scaler before scoring. Refit train+val R2:
+0.8673464059829712
+
+test read: test split scored exactly once with the refit model.
+test_r2: 0.6431595683097839
+
+note: this is the official Flight 2 boundary test read for the tuned MLP.
+results/mlp_results.txt (defaults run) is untouched.
