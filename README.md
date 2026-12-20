@@ -11,7 +11,7 @@ Split: 3,051 train / 555 validation / 559 test. Validation was the GNN's selecti
 My work is organized in Flights: themed stages of the experiment,
 each with its own done criteria. This allows me to do cool things like play with surrogate modeling while not interfering with my family life.  
 
-- **Flight 1:  The tabular surrogate (complete 11-8-2026).** Predict Cd from the design parameters with traditional ML and a tabular foundation model.  R² of predicted values vs ground truth is the chosen metric. The tabular lane was finished off at the Flight 2 boundary (2026-12-17): the two trained models got a tuning pass, then each champion was refit on train plus validation with its configuration frozen and read once on the test set (see the Flight 1 results below).
+- **Flight 1:  The tabular surrogate (complete 2026-11-08).** Predict Cd from the design parameters with traditional ML and a tabular foundation model.  R² of predicted values vs ground truth is the chosen metric. The tabular lane was finished off at the Flight 2 boundary (2026-12-17): the two trained models got a tuning pass, then each champion was refit on train plus validation with its configuration frozen and read once on the test set (see the Flight 1 results below).
 
 - **Flight 2: The geometric surrogate (complete 2026-12-19).**
 -   A graph neural network built from scratch on the car geometry, predicting Cd from a surface point cloud on the same split.
@@ -33,7 +33,7 @@ TabPFN has test results already, as there is no training.
 | Gradient boosting, tuned | LightGBM, best of 70 configs (`src/tune_gbdt.py`) | 0.9451333713991966 | 0.6516332401663212 | 0.6865058809615159 |
 | PyTorch MLP | hand-built network, trained, at defaults | 0.811007961730985 | 0.3193305738393898 | deferred |
 | PyTorch MLP, tuned | hand-built network, best of 28 configs (`src/tune_mlp.py`) | 0.8726091384887695 | 0.6265963912010193 | 0.6431595683097839 |
-| TabPFN | foundation model, context only, no training | — (no training) | 0.8123367964963065 | 0.8185785487036595 |
+| TabPFN | foundation model, context only, no training | NA (no training) | 0.8123367964963065 | 0.8185785487036595 |
 
 - TabPFN beat both of the default-value trained traditional models on validation results, and neither tuned model catches it either: it still leads the tabular lane on test, 0.8186 against 0.6865 and 0.6432.
 - Both of the trained traditional models overfit significantly at defaults.
@@ -43,7 +43,7 @@ TabPFN has test results already, as there is no training.
 
 **Flight 2:  The GNN**
 
-The network (CdGraphNet, in `flight2/train_gnn.py`) is an EdgeConv network built in PyTorch Geometric, with 67,457 parameters. Each car enters as a point cloud with its k=16 nearest-neighbor graph baked into the dataset files. Three EdgeConv layers take each point from 6 input numbers (position plus surface normal) through widths of 64 and 64 to 128. Global max and mean pooling then combine all the points into one 256-number description of the whole car, and a small head (256 to 64 to 1) turns that into the Cd prediction. Training runs on Kaggle; throughout the ladders the GNN's test set was never touched — it was scored exactly once, in the frozen test read at the end.
+The network (CdGraphNet, in `flight2/train_gnn.py`) is an EdgeConv network built in PyTorch Geometric, with 67,457 parameters. Each car enters as a point cloud with its k=16 nearest-neighbor graph baked into the dataset files. Three EdgeConv layers take each point from 6 input numbers (position plus surface normal) through widths of 64 and 64 to 128. Global max and mean pooling then combine all the points into one 256-number description of the whole car, and a small head (256 to 64 to 1) turns that into the Cd prediction. Training runs on Kaggle; throughout the ladders the GNN's test set was never touched: it was scored exactly once, in the frozen test read at the end.
 
 | Point cloud | Learning rate | Validation R² |
 |---|---|---|
@@ -52,7 +52,7 @@ The network (CdGraphNet, in `flight2/train_gnn.py`) is an EdgeConv network built
 | 10,000 points | 3e-4 | 0.8405 |
 | 20,000 points | 3e-4 | 0.8593 |
 
-**The single test read (2026-12-19).** With the ladders complete, the 20,000-point k=16 configuration was frozen and taken through the same boundary protocol as the tabular champions. First a sanity gate: an unmodified trainer run at 20,000 points, k=16, learning rate 3e-4 had to reproduce the run of record's validation R² of 0.8593 within 0.002. It scored 0.8584 at epoch 28 — inside the band, gate passed. Only then was the model refit on train plus validation (3,606 designs) for 30 frozen epochs and read exactly once on the test set: **test R² 0.8593 on 559 designs**.
+**The single test read (2026-12-19).** With the ladders complete, the 20,000-point k=16 configuration was frozen and taken through the same boundary protocol as the tabular champions. First a sanity gate: an unmodified trainer run at 20,000 points, k=16, learning rate 3e-4 had to reproduce the run of record's validation R² of 0.8593 within 0.002. It scored 0.8584 at epoch 28, inside the band; gate passed. Only then was the model refit on train plus validation (3,606 designs) for 30 frozen epochs and read exactly once on the test set: **test R² 0.8593 on 559 designs**.
 
 **Final test reads, all lanes (each scored exactly once, configurations frozen):**
 
@@ -89,9 +89,9 @@ The 20,000 point run completed the ladder, with its best validation R² of 0.859
 | 10,000 points | 0.8482 at epoch 34 (complete) | +0.0077 |
 | 20,000 points | 0.8491 at epoch 33 (stopped by session cap) | −0.0102 |
 
-The 5,000 point run completed on 2026-12-17, best 0.8373 at epoch 36. The 20,000 point run ended the same day when Kaggle's 12-hour session cap stopped it during epoch 34; its best completed epoch was 33 at 0.8491, and the trainer's best-validation checkpoint is the result. That is a cap-truncated run, not a completed 50-epoch one, so its comparison against k=16 carries that caveat. The 2,500 point rung taught the learning-rate lesson again: at k=32 with the rung's original learning rate of 1e-3 it did not learn at all (best validation R² −0.0048), the same flatline signature as the earlier 5,000-point failure. Retried at 3e-4 under the December protocol — a 6-epoch test arm first (validation R² 0.7492, learned), then the full 50 epochs — it completed at 0.8031 at epoch 21, a near-tie with k=16's 0.8097, with the caveat that the k comparison at this rung carries the learning-rate difference (k=16 at 1e-3, k=32 at 3e-4). A k=8 rung at 10,000 points completed at 0.8334 at epoch 22, so the k curve at 10,000 points reads k=8 0.8334, k=16 0.8405, k=32 0.8482: monotone in k, with small deltas. No k=8 run at 20,000 points was run.
+The 5,000 point run completed on 2026-12-17, best 0.8373 at epoch 36. The 20,000 point run ended the same day when Kaggle's 12-hour session cap stopped it during epoch 34; its best completed epoch was 33 at 0.8491, and the trainer's best-validation checkpoint is the result. That is a cap-truncated run, not a completed 50-epoch one, so its comparison against k=16 carries that caveat. The 2,500 point rung taught the learning-rate lesson again: at k=32 with the rung's original learning rate of 1e-3 it did not learn at all (best validation R² −0.0048), the same flatline signature as the earlier 5,000-point failure. Retried at 3e-4 under the December protocol: a 6-epoch test arm first (validation R² 0.7492, learned), then the full 50 epochs. It completed at 0.8031 at epoch 21, a near-tie with k=16's 0.8097, with the caveat that the k comparison at this rung carries the learning-rate difference (k=16 at 1e-3, k=32 at 3e-4). A k=8 rung at 10,000 points completed at 0.8334 at epoch 22, so the k curve at 10,000 points reads k=8 0.8334, k=16 0.8405, k=32 0.8482: monotone in k, with small deltas. No k=8 run at 20,000 points was run.
 
-**Close-out (2026-12-19).** The full finish is complete. The k=16 and k=32 ladders are done, every finalist has taken its frozen test read (the tabular champions on 2026-12-17, the GNN on 2026-12-19 — test R² 0.8593, the headline number above), this README is current, and Flight 3 serving is built and verified locally. Deployment stays parked at the author's word: no host is chosen and nothing here pays for hosting.
+**Close-out (2026-12-19).** The full finish is complete. The k=16 and k=32 ladders are done, every finalist has taken its frozen test read (the tabular champions on 2026-12-17, the GNN on 2026-12-19, test R² 0.8593, the headline number above), this README is current, and Flight 3 serving is built and verified locally. Deployment stays parked at the author's word: no host is chosen and nothing here pays for hosting.
 
 ## The Film
 
@@ -131,7 +131,7 @@ DrivAerNet++ (Elrefaie et al., NeurIPS 2024), released under CC BY-NC 4.0.
 The tabular lane uses 4,165 parametric designs: 23 design parameters per
 design, with the categorical choices carried in the design ID string rather
 than in extra columns. Drag coefficient (Cd) ranges from 0.200 to 0.320.
-This repository distributes no dataset files; the data must be obtained
+This repository distributes no dataset files, apart from the six sample cars bundled under `serve/samples/` so the Flight 3 demo can run; the data must be obtained
 from the original sources.
 
 The 3D meshes come from the companion Harvard Dataverse dataset,
@@ -183,7 +183,7 @@ reproduces exactly.
 
 TabPFN is deliberately not in `requirements.txt`: `src/run_tabpfn.py`
 runs on Kaggle, so a Pylance warning that the `tabpfn` import cannot be
-resolved locally is expected — see How to Run.
+resolved locally is expected; see How to Run.
 
 
 ## The train/val/test Split
@@ -238,6 +238,7 @@ drivaernet-surrogate/
 │   ├── gbdt_final_test.txt, mlp_final_test.txt  (the boundary test reads, 2026-12-17)
 │   └── tabpfn_results.txt
 ├── serve/                   (Flight 3: the 20,000-point k=16 GNN behind an API)
+│   ├── README.md            (the API, its inputs, and how it was verified)
 │   ├── app.py               (FastAPI: /health, /predict, /samples, /predict_sample)
 │   ├── model.py             (loads the checkpoint; CdGraphNet imported from flight2/train_gnn.py)
 │   ├── verify.py            (checks served predictions against the recorded validation values)
@@ -261,7 +262,7 @@ drivaernet-surrogate/
 │   ├── train_mlp_defaults.py      (hand-built PyTorch MLP at defaults; validation only)
 │   ├── tune_gbdt.py               (the GBDT tuning sweep; validation only)
 │   ├── tune_mlp.py                (the MLP tuning sweep; validation only)
-│   ├── run_tabpfn.py              (TabPFN — runs on Kaggle, not in the local venv)
+│   ├── run_tabpfn.py              (TabPFN: runs on Kaggle, not in the local venv)
 │   ├── compare_results.py         (builds results/comparison.md from the results files)
 │   ├── check_mesh_download.py     (inventories the mesh archives against the split)
 │   ├── build_dataset.py           (builds the point-cloud ladder from the STL meshes; resumable)
@@ -278,25 +279,25 @@ drivaernet-surrogate/
 From the repo root, with the `.venv` active, one script per step, in
 stair order:
 
-- `python src/check_data.py` — verify the joined table; writes `results/data_check.txt`
-- `python src/make_split.py` — build `data/split.csv` from the authors' published split
-- `python src/train_gbdt_defaults.py` — LightGBM at default settings; validation only
-- `python src/train_mlp_defaults.py` — hand-built PyTorch MLP at defaults; validation only
-- `python src/tune_gbdt.py` — the GBDT tuning sweep; writes `results/gbdt_tuning.csv` and `results/gbdt_tuned_results.txt`
-- `python src/tune_mlp.py` — the MLP tuning sweep; writes `results/mlp_tuning.csv` and `results/mlp_tuned_results.txt`
-- `src/run_tabpfn.py` — TabPFN; runs on Kaggle, not in the local venv (the Pylance "tabpfn could not be resolved" warning locally is expected)
-- `python src/compare_results.py` — build `results/comparison.md` from the results files
-- `python -m pytest` — split integrity and results-file rules (3 tests)
-- `python src/check_mesh_download.py` — inventory the mesh archives against the split; writes results/mesh_inventory.txt
-- `python src/sample_one.py` — sample one split car into data/points/ and render results/first_car_points.png
-- `flight2/train_gnn.py` — the GNN trainer; runs on Kaggle against the ladder datasets, not in the local venv (see flight2/RUN-SHEET.md)
+- `python src/check_data.py`: verify the joined table; writes `results/data_check.txt`
+- `python src/make_split.py`: build `data/split.csv` from the authors' published split
+- `python src/train_gbdt_defaults.py`: LightGBM at default settings; validation only
+- `python src/train_mlp_defaults.py`: hand-built PyTorch MLP at defaults; validation only
+- `python src/tune_gbdt.py`: the GBDT tuning sweep; writes `results/gbdt_tuning.csv` and `results/gbdt_tuned_results.txt`
+- `python src/tune_mlp.py`: the MLP tuning sweep; writes `results/mlp_tuning.csv` and `results/mlp_tuned_results.txt`
+- `src/run_tabpfn.py`: TabPFN; runs on Kaggle, not in the local venv (the Pylance "tabpfn could not be resolved" warning locally is expected)
+- `python src/compare_results.py`: build `results/comparison.md` from the results files
+- `python -m pytest`: split integrity and results-file rules (3 tests)
+- `python src/check_mesh_download.py`: inventory the mesh archives against the split; writes results/mesh_inventory.txt
+- `python src/sample_one.py`: sample one split car into data/points/ and render results/first_car_points.png
+- `flight2/train_gnn.py`: the GNN trainer; runs on Kaggle against the ladder datasets, not in the local venv (see flight2/RUN-SHEET.md)
 
 
 ## Ground Rules
 - Validation is the selection metric. Test never feeds a decision for a trained model; the trained contenders' test reads are deferred to the later decision comparison.
 - TabPFN is exempt from deferral: it does not train or tune, so its test read has no feedback loop.
 - When tuning happens later, the champion refits on train plus validation with its configuration frozen before any test read.
-- Status against these rules: the tabular champions took their boundary test reads on 2026-12-17, exactly by the third rule. The GNN took its single read on 2026-12-19, exactly by the same rule: sanity gate passed, refit on train plus validation with the configuration frozen, one read — test R² 0.8593. No test score has ever fed a decision in this project.
+- Status against these rules: the tabular champions took their boundary test reads on 2026-12-17, exactly by the third rule. The GNN took its single read on 2026-12-19, exactly by the same rule: sanity gate passed, refit on train plus validation with the configuration frozen, one read: test R² 0.8593. No test score has ever fed a decision in this project.
 
 ## Tuning
 
@@ -307,12 +308,12 @@ No tuning in Flight 1, by design. Flight 1 compares the three tabular models at 
 The dataset is **DrivAerNet++** (Elrefaie et al., NeurIPS 2024), a large-scale
 dataset of parametric car designs with CFD-computed drag coefficients,
 released under the CC BY-NC 4.0 license. This repository distributes no
-dataset files; the data must be obtained from the original source.
+dataset files, apart from the six sample cars under `serve/samples/`; the data must be obtained from the original source.
 
 - Paper: Elrefaie, M., et al. "DrivAerNet++: A Large-Scale Multimodal Car
   Dataset with Computational Fluid Dynamics Simulations and Deep Learning
   Benchmarks." NeurIPS 2024, Datasets and Benchmarks Track.
-  arXiv:2406.09624 — https://arxiv.org/abs/2406.09624
+  arXiv:2406.09624, https://arxiv.org/abs/2406.09624
 - Official repository: https://github.com/Mohamedelrefaie/DrivAerNet
 
 TabPFN is the tabular foundation model developed by Prior Labs; in this
