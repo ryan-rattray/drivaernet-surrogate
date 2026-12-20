@@ -4,7 +4,7 @@ An experiment in surrogate CAE modeling: predicting a car's drag coefficient (Cd
 The main event is a graph neural network built from scratch that reads a point cloud sampled from the car's surface and predicts Cd from geometry alone. A tabular lane (gradient boosting, a hand-built MLP, and the TabPFN foundation model) runs alongside it as the baseline to beat, on the same split.
 
 Dataset:  DrivAerNet++ (Elrefaie et al., NeurIPS 2024), CC BY-NC 4.0
-Split: 3,051 train / 555 validation / 559 test. For the GNN, the test set is sealed and has never been scored; validation is its selection metric.
+Split: 3,051 train / 555 validation / 559 test. Validation was the GNN's selection metric throughout the ladders; its test set stayed sealed until the single frozen test read at the end (test R² 0.8593, see the Flight 2 results).
 
 ## Stages and Status
 
@@ -13,11 +13,11 @@ each with its own done criteria. This allows me to do cool things like play with
 
 - **Flight 1:  The tabular surrogate (complete 11-8-2026).** Predict Cd from the design parameters with traditional ML and a tabular foundation model.  R² of predicted values vs ground truth is the chosen metric. The tabular lane was finished off at the Flight 2 boundary (2026-12-17): the two trained models got a tuning pass, then each champion was refit on train plus validation with its configuration frozen and read once on the test set (see the Flight 1 results below).
 
-- **Flight 2: The geometric surrogate (in process.)**
+- **Flight 2: The geometric surrogate (complete 2026-12-19).**
 -   A graph neural network built from scratch on the car geometry, predicting Cd from a surface point cloud on the same split.
 -   Stair 1 (the data) is complete: the mesh archives holding the split designs are downloaded, and an inventory script verifies all 4,165 split designs are present in them.
 -   Stair 2 (the point clouds) is complete: the STL meshes are converted into point clouds at four resolutions (2,500 / 5,000 / 10,000 / 20,000 points per car), each with a k=16 nearest-neighbor graph baked in. The mirror-resolution question raised at this stair was checked separately (see the Shapash Mirror Analysis section): mirror position accounts for about 3% of Cd importance in both tabular models, so the ladder keeps native sampling and no mirror-weighted variant is planned.
--   Stair 3 (the GNN): the k=16 ladder is complete at all four point levels (see the Flight 2 results below). A second ladder at k=32, the receptive-field follow-up, is in process: two rungs complete, the 20,000 point rung stopped by Kaggle's 12-hour session cap at epoch 33 (0.8491), and the last rung plus a k=8 rung at 10,000 points queued behind the quota reset. The GNN's own test read is still to come: a refit on train plus validation at 20,000 points, k=16, after the reset, then a single read. Until then its test set stays sealed.
+-   Stair 3 (the GNN): the k=16 ladder is complete at all four point levels (see the Flight 2 results below). The k=32 receptive-field ladder is also complete: 5,000 points 0.8373, 10,000 points 0.8482, the 20,000 point rung stopped by Kaggle's 12-hour session cap at epoch 33 (0.8491), and 2,500 points 0.8031 on the learning-rate retry described below. A k=8 rung at 10,000 points (0.8334) completes the three-point k curve at that resolution. The GNN's own test read is done: the sanity gate passed (validation 0.8584, inside the 0.8573–0.8613 band around the 0.8593 run of record), the model was refit on train plus validation (3,606 designs, 30 frozen epochs), and the single test read scored **R² 0.8593 on the 559 test designs**.
 
 - **Flight 3: Serve it (built; deployment parked).** One of the surrogates behind a small API, containerized, so the repo can be cloned and run with one command. The FastAPI app in `serve/`, around the 20,000-point k=16 checkpoint, is built and verified locally: its predictions on three real validation designs match the Kaggle-recorded values to about 1e-8. The Dockerfile is written but has never been built; Docker is not installed on the build machine. Deployment is parked: Hugging Face now charges for Docker Spaces, and this project does not pay for hosting. Render's free tier is the leading candidate if deployment resumes; no host is chosen.
 
@@ -43,7 +43,7 @@ TabPFN has test results already, as there is no training.
 
 **Flight 2:  The GNN**
 
-The network (CdGraphNet, in `flight2/train_gnn.py`) is an EdgeConv network built in PyTorch Geometric, with 67,457 parameters. Each car enters as a point cloud with its k=16 nearest-neighbor graph baked into the dataset files. Three EdgeConv layers take each point from 6 input numbers (position plus surface normal) through widths of 64 and 64 to 128. Global max and mean pooling then combine all the points into one 256-number description of the whole car, and a small head (256 to 64 to 1) turns that into the Cd prediction. Training runs on Kaggle; the GNN's test set is never touched.
+The network (CdGraphNet, in `flight2/train_gnn.py`) is an EdgeConv network built in PyTorch Geometric, with 67,457 parameters. Each car enters as a point cloud with its k=16 nearest-neighbor graph baked into the dataset files. Three EdgeConv layers take each point from 6 input numbers (position plus surface normal) through widths of 64 and 64 to 128. Global max and mean pooling then combine all the points into one 256-number description of the whole car, and a small head (256 to 64 to 1) turns that into the Cd prediction. Training runs on Kaggle; throughout the ladders the GNN's test set was never touched — it was scored exactly once, in the frozen test read at the end.
 
 | Point cloud | Learning rate | Validation R² |
 |---|---|---|
@@ -51,6 +51,19 @@ The network (CdGraphNet, in `flight2/train_gnn.py`) is an EdgeConv network built
 | 5,000 points | 3e-4 | 0.8182 |
 | 10,000 points | 3e-4 | 0.8405 |
 | 20,000 points | 3e-4 | 0.8593 |
+
+**The single test read (2026-12-19).** With the ladders complete, the 20,000-point k=16 configuration was frozen and taken through the same boundary protocol as the tabular champions. First a sanity gate: an unmodified trainer run at 20,000 points, k=16, learning rate 3e-4 had to reproduce the run of record's validation R² of 0.8593 within 0.002. It scored 0.8584 at epoch 28 — inside the band, gate passed. Only then was the model refit on train plus validation (3,606 designs) for 30 frozen epochs and read exactly once on the test set: **test R² 0.8593 on 559 designs**.
+
+**Final test reads, all lanes (each scored exactly once, configurations frozen):**
+
+| Contender | Test R² |
+|---|---|
+| GNN (20,000 points, k=16, refit on train + validation) | 0.8593 |
+| TabPFN (foundation model, no training) | 0.8186 |
+| Gradient boosting, tuned (LightGBM) | 0.6865 |
+| PyTorch MLP, tuned | 0.6432 |
+
+The GNN is the only model above TabPFN, on test as on validation: reading the car's geometry directly beat every model that only saw the design parameters.
 
 ![Validation R2 curves for the four k=16 runs](results/val-r2-curves.png)
 *Validation R² over the 50 epochs, all four k=16 runs. The small clouds peak early; the 20,000 point run peaks latest and highest.*
@@ -71,14 +84,14 @@ The 20,000 point run completed the ladder, with its best validation R² of 0.859
 
 | Point cloud | k=32 validation R² | vs k=16 |
 |---|---|---|
-| 2,500 points | queued | — |
+| 2,500 points | 0.8031 at epoch 21 (complete, learning rate 3e-4) | −0.0066 |
 | 5,000 points | 0.8373 at epoch 36 (complete) | +0.0191 |
 | 10,000 points | 0.8482 at epoch 34 (complete) | +0.0077 |
 | 20,000 points | 0.8491 at epoch 33 (stopped by session cap) | −0.0102 |
 
-The 5,000 point run completed on 2026-12-17, best 0.8373 at epoch 36. The 20,000 point run ended the same day when Kaggle's 12-hour session cap stopped it during epoch 34; its best completed epoch was 33 at 0.8491, and the trainer's best-validation checkpoint is the result. That is a cap-truncated run, not a completed 50-epoch one, so its comparison against k=16 carries that caveat. The 2,500 point rung and a k=8 rung at 10,000 points (a third point on the k curve) are queued for after the quota reset on 2026-12-18. No k=8 run at 20,000 points is planned; that gets decided after the 10,000 result.
+The 5,000 point run completed on 2026-12-17, best 0.8373 at epoch 36. The 20,000 point run ended the same day when Kaggle's 12-hour session cap stopped it during epoch 34; its best completed epoch was 33 at 0.8491, and the trainer's best-validation checkpoint is the result. That is a cap-truncated run, not a completed 50-epoch one, so its comparison against k=16 carries that caveat. The 2,500 point rung taught the learning-rate lesson again: at k=32 with the rung's original learning rate of 1e-3 it did not learn at all (best validation R² −0.0048), the same flatline signature as the earlier 5,000-point failure. Retried at 3e-4 under the December protocol — a 6-epoch test arm first (validation R² 0.7492, learned), then the full 50 epochs — it completed at 0.8031 at epoch 21, a near-tie with k=16's 0.8097, with the caveat that the k comparison at this rung carries the learning-rate difference (k=16 at 1e-3, k=32 at 3e-4). A k=8 rung at 10,000 points completed at 0.8334 at epoch 22, so the k curve at 10,000 points reads k=8 0.8334, k=16 0.8405, k=32 0.8482: monotone in k, with small deltas. No k=8 run at 20,000 points was run.
 
-What is next for the GNN: after the quota reset, a refit on train plus validation at 20,000 points, k=16, configuration frozen, and then its single test read. Until that read, the GNN's test set has never been scored.
+**Close-out (2026-12-19).** The full finish is complete. The k=16 and k=32 ladders are done, every finalist has taken its frozen test read (the tabular champions on 2026-12-17, the GNN on 2026-12-19 — test R² 0.8593, the headline number above), this README is current, and Flight 3 serving is built and verified locally. Deployment stays parked at the author's word: no host is chosen and nothing here pays for hosting.
 
 ## The Film
 
@@ -283,7 +296,7 @@ stair order:
 - Validation is the selection metric. Test never feeds a decision for a trained model; the trained contenders' test reads are deferred to the later decision comparison.
 - TabPFN is exempt from deferral: it does not train or tune, so its test read has no feedback loop.
 - When tuning happens later, the champion refits on train plus validation with its configuration frozen before any test read.
-- Status against these rules: the tabular champions took their boundary test reads on 2026-12-17, exactly by the third rule. The GNN's read is still deferred, to its train-plus-validation refit after the Kaggle quota reset.
+- Status against these rules: the tabular champions took their boundary test reads on 2026-12-17, exactly by the third rule. The GNN took its single read on 2026-12-19, exactly by the same rule: sanity gate passed, refit on train plus validation with the configuration frozen, one read — test R² 0.8593. No test score has ever fed a decision in this project.
 
 ## Tuning
 
